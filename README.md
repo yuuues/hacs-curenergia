@@ -209,7 +209,9 @@ los demás usuarios no lo ven. Muestra:
   con sus 12 facturas más recientes: los **kWh** propios de cada factura frente a los de
   Datadis en su propio periodo (en una factura comparada en grupo, el valor del grupo
   menos el de las estimadas que regulariza). Las estimadas y las ilegibles se dibujan
-  más claras, con borde discontinuo.
+  más claras, con borde discontinuo. Encima, dos líneas de puntos con su propio eje a la
+  derecha (del mínimo al máximo, para que se vea la evolución): el **€/kWh total**
+  (importe ÷ kWh) y el **€/kWh de la energía** (precio del término de energía).
 - La tabla de arriba, con las facturas de todas las entradas de la integración.
 - Avisos si hay correos con factura que no se pudieron leer, correos con facturas no
   soportadas (rectificativas o abonos) o demasiado grandes (más de 15 MB) o un error al
