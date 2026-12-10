@@ -1192,7 +1192,7 @@ ha = [
 
 [package.metadata.requires-dev]
 ha = [
-    { name = "home-assistant-frontend", specifier = "==20261028.5" },
+    { name = "home-assistant-frontend", specifier = "==20261125.5" },
     { name = "pycurenergia", editable = "lib" },
     { name = "pytest-homeassistant-custom-component", specifier = "==0.13.375" },
     { name = "ruff", specifier = ">=0.6" },
@@ -1240,11 +1240,11 @@ wheels = [
 
 [[package]]
 name = "home-assistant-frontend"
-version = "20261028.5"
+version = "20261125.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/8c/83/c87e5f3d00ee898ba57cc2f4fe12f25504e6bab6af112665d34a6a49646f/home_assistant_frontend-20261028.5.tar.gz", hash = "sha256:81d79cca6fd715f7bb7548a19ed875148699cbc1d4825cb97903b417201ddc22", size = 116740288, upload-time = "2026-11-06T14:32:38.546Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/78/e1/c9b84f6f741b99c62f9c54752b326265fb0d8ce7fba860a20747c5c96c85/home_assistant_frontend-20261125.5.tar.gz", hash = "sha256:03e472d7cac9f49e9fdbccca47224f1102beb7f8ecfca15191669693afe4c459", size = 118120896, upload-time = "2026-12-04T12:38:00.983Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/28/f6/a69d2b2228879a6f3541963939d6c5941800a0f0a75dca058b9d3bd5446c/home_assistant_frontend-20261028.5-py3-none-any.whl", hash = "sha256:df2af7a45296c6701de41b1d7e8582179c48ccf942ca17df0bea99aab4258730", size = 117455644, upload-time = "2026-11-06T14:32:33.467Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/70/37277fcbadee4b164d49c1a83879383539a7b324803469d402fa9b0bd6bf/home_assistant_frontend-20261125.5-py3-none-any.whl", hash = "sha256:a926b04318d8a086a86892f6ca69b81e0d8cad70f2408ceeb3303be86b6d1b74", size = 118929531, upload-time = "2026-12-04T12:37:54.06Z" },
 ]
 
 [[package]]
