@@ -233,6 +233,72 @@ describe("curenergia-bar-chart", () => {
     });
   });
 
+  describe("€/kWh lines", () => {
+    const priced = (
+      n: number,
+      end: string,
+      price: number | null,
+      energy: number | null,
+    ): InvoiceRow => ({ ...invoice(n, end, 100, 98), price_kwh: price, energy_price_kwh: energy });
+
+    const dots = (chart: CurenergiaBarChart, kind: "price" | "energy") =>
+      [...chart.shadowRoot!.querySelectorAll(`circle.price-dot.${kind}`)];
+
+    it("draws one dot per invoice for each line, with the formatted price", async () => {
+      const chart = await makeChart([
+        priced(1, "2026-07-31", 0.2, 0.12),
+        priced(2, "2026-08-31", 0.25, 0.14),
+      ]);
+      const root = chart.shadowRoot!;
+      expect(root.querySelectorAll("path.price-line")).toHaveLength(2);
+      expect(dots(chart, "price")).toHaveLength(2);
+      expect(dots(chart, "energy")).toHaveLength(2);
+      const title = dots(chart, "price")[1].querySelector("title")!.textContent!;
+      expect(title.replace(/\s/g, " ")).toContain("0,2500 €/kWh");
+      const legend = root.querySelector(".legend")!.textContent!;
+      expect(legend).toContain("€/kWh total");
+      expect(legend).toContain("€/kWh energía");
+    });
+
+    it("scales both lines on one min–max axis with a margin", async () => {
+      const chart = await makeChart([
+        priced(1, "2026-07-31", 0.2, 0.1),
+        priced(2, "2026-08-31", 0.3, 0.15),
+      ]);
+      const y = (el: Element) => Number(el.getAttribute("cy"));
+      const [low, high] = dots(chart, "price").map(y);
+      const [energyLow] = dots(chart, "energy").map(y);
+      // Highest price above lowest; the lowest of all (0.1) sits near the baseline.
+      expect(high).toBeLessThan(low);
+      expect(energyLow).toBeGreaterThan(low);
+      expect(energyLow).toBeLessThan(212);
+      const axis = [...chart.shadowRoot!.querySelectorAll("text.y-label.price")].map((el) =>
+        el.textContent!.replace(/\s/g, " "),
+      );
+      expect(axis).toEqual(["0,3000 €/kWh", "0,1000 €/kWh"]);
+    });
+
+    it("breaks the line where a price is missing and hides a line with no data", async () => {
+      const chart = await makeChart([
+        priced(1, "2026-06-30", 0.2, null),
+        priced(2, "2026-07-31", null, null),
+        priced(3, "2026-08-31", 0.22, null),
+      ]);
+      const root = chart.shadowRoot!;
+      const paths = [...root.querySelectorAll("path.price-line")];
+      expect(paths).toHaveLength(1);
+      expect(paths[0].getAttribute("d")!.match(/M/g)).toHaveLength(2);
+      expect(dots(chart, "price")).toHaveLength(2);
+      expect(root.querySelector(".legend")!.textContent).not.toContain("energía");
+    });
+
+    it("draws no price axis when no invoice has a price", async () => {
+      const chart = await makeChart([invoice(1, "2026-07-31", 10, 9)]);
+      expect(chart.shadowRoot!.querySelectorAll("text.y-label.price")).toHaveLength(0);
+      expect(chart.shadowRoot!.querySelectorAll("path.price-line")).toHaveLength(0);
+    });
+  });
+
   it("does not fail with all-zero values", async () => {
     const chart = await makeChart([invoice(1, "2026-07-31", 0, 0)]);
     const bars = [...chart.shadowRoot!.querySelectorAll("rect.bar")];

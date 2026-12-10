@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, svg } from "lit";
 import type { SVGTemplateResult, TemplateResult } from "lit";
-import { formatKwh, formatPeriod } from "./format";
+import { formatKwh, formatPeriod, formatPricePerKwh } from "./format";
 import { languageOf, t } from "./i18n";
 import type { HomeAssistant, InvoiceRow } from "./types";
 
@@ -9,7 +9,7 @@ const MAX_INVOICES = 12;
 const WIDTH = 640;
 const HEIGHT = 236;
 const PAD_LEFT = 64;
-const PAD_RIGHT = 8;
+const PAD_RIGHT = 80;
 const PAD_TOP = 16;
 const PAD_BOTTOM = 24;
 const BASELINE = HEIGHT - PAD_BOTTOM;
@@ -19,6 +19,10 @@ const MAX_BAR_WIDTH = 26;
 
 type Mark = "estimated" | "unreadable" | null;
 
+/** The two €/kWh lines: total ÷ kWh, and the energy term of the breakdown. */
+type PriceKind = "price" | "energy";
+const PRICE_KINDS: PriceKind[] = ["price", "energy"];
+
 interface Point {
   /** X-axis label. */
   label: string;
@@ -26,7 +30,41 @@ interface Point {
   period: string;
   invoice: number | null;
   datadis: number | null;
+  /** Invoice total ÷ kWh (`price_kwh`). */
+  price: number | null;
+  /** €/kWh of the energy term (`energy_price_kwh`). */
+  energy: number | null;
   mark: Mark;
+}
+
+/**
+ * Range of the €/kWh axis: from the lowest to the highest price with a 10 %
+ * margin each side (so the evolution shows even if prices barely move).
+ * `null` when there is no price.
+ */
+function priceRange(
+  values: number[],
+): { min: number; max: number; low: number; high: number } | null {
+  if (values.length === 0) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const margin = max > min ? (max - min) * 0.1 : Math.abs(max) * 0.05 || 0.01;
+  return { min, max, low: min - margin, high: max + margin };
+}
+
+/** SVG path through the points, broken where a value is missing. */
+function linePath(coords: ([number, number] | null)[]): string {
+  let path = "";
+  let drawing = false;
+  for (const coord of coords) {
+    if (coord === null) {
+      drawing = false;
+      continue;
+    }
+    path += `${drawing ? "L" : "M"}${coord[0]} ${coord[1]} `;
+    drawing = true;
+  }
+  return path.trim();
 }
 
 /**
@@ -80,7 +118,8 @@ function oldestFirst(a: InvoiceRow, b: InvoiceRow): number {
 
 /**
  * Bar chart of kWh per electricity invoice of one contract: the invoice's own
- * kWh against Datadis for its own period.
+ * kWh against Datadis for its own period, with two dotted lines on a right
+ * axis for the invoice's €/kWh (total ÷ kWh and energy term).
  */
 export class CurenergiaBarChart extends LitElement {
   static properties = {
@@ -144,6 +183,30 @@ export class CurenergiaBarChart extends LitElement {
     .bar.invoice.unreadable {
       stroke: var(--error-color);
     }
+    .price-line {
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .price-line.price {
+      stroke: var(--warning-color, #ff9800);
+      stroke-dasharray: 5 4;
+    }
+    .price-line.energy {
+      stroke: var(--success-color, #43a047);
+      stroke-dasharray: 1 4;
+    }
+    .price-dot {
+      stroke: var(--card-background-color, #fff);
+      stroke-width: 1;
+    }
+    .price-dot.price {
+      fill: var(--warning-color, #ff9800);
+    }
+    .price-dot.energy {
+      fill: var(--success-color, #43a047);
+    }
     .legend {
       display: flex;
       flex-wrap: wrap;
@@ -169,6 +232,15 @@ export class CurenergiaBarChart extends LitElement {
     .swatch.datadis {
       background: var(--secondary-text-color);
     }
+    .swatch.line {
+      width: 18px;
+      height: 0;
+      border-radius: 0;
+      border-top: 2px dashed var(--warning-color, #ff9800);
+    }
+    .swatch.line.energy {
+      border-top: 3px dotted var(--success-color, #43a047);
+    }
     .swatch.invoice.estimated,
     .swatch.invoice.unreadable {
       background: transparent;
@@ -192,6 +264,8 @@ export class CurenergiaBarChart extends LitElement {
       // Own figures, not the group's (the table shows the group's).
       invoice: invoice.kwh,
       datadis: ownDatadis(invoice, electricity),
+      price: invoice.price_kwh,
+      energy: invoice.energy_price_kwh,
       mark: markOf(invoice),
     }));
   }
@@ -212,6 +286,38 @@ export class CurenergiaBarChart extends LitElement {
     const barWidth = Math.min(slot * 0.36, MAX_BAR_WIDTH);
     const heightOf = (value: number): number =>
       max > 0 ? (Math.max(value, 0) / max) * PLOT_HEIGHT : 0;
+    const range = priceRange(
+      points.flatMap((point) =>
+        [point.price, point.energy].filter((value): value is number => value !== null),
+      ),
+    );
+    const priceY = (value: number): number =>
+      range ? BASELINE - ((value - range.low) / (range.high - range.low)) * PLOT_HEIGHT : BASELINE;
+    const centerOf = (index: number): number => PAD_LEFT + slot * index + slot / 2;
+    const priceLabels: Record<PriceKind, string> = {
+      price: t(hass, "chart_price"),
+      energy: t(hass, "chart_energy_price"),
+    };
+    const shownKinds = PRICE_KINDS.filter((kind) => points.some((point) => point[kind] !== null));
+    const priceLine = (kind: PriceKind): SVGTemplateResult => svg`
+      <path
+        class="price-line ${kind}"
+        d=${linePath(
+          points.map((point, index) => {
+            const value = point[kind];
+            return value === null ? null : [centerOf(index), priceY(value)];
+          }),
+        )}
+      />
+      ${points.map((point, index) => {
+        const value = point[kind];
+        return value === null
+          ? nothing
+          : svg`<circle class="price-dot ${kind}" cx=${centerOf(index)} cy=${priceY(value)} r="3"
+              ><title>${priceLabels[kind]} ${point.period}: ${formatPricePerKwh(lang, value)}</title></circle
+            >`;
+      })}
+    `;
     const invoiceLabel = t(hass, "chart_invoice");
     const datadisLabel = t(hass, "chart_datadis");
 
@@ -260,8 +366,17 @@ export class CurenergiaBarChart extends LitElement {
           y2=${BASELINE}
         />
         <text class="y-label" x=${PAD_LEFT - 6} y=${PAD_TOP + 4} text-anchor="end">${formatKwh(lang, max)}</text>
+        ${range
+          ? svg`
+              <!-- Lowest and highest price, at their own height. -->
+              <text class="y-label price" x=${WIDTH - PAD_RIGHT + 6} y=${priceY(range.max) + 4} text-anchor="start">${formatPricePerKwh(lang, range.max)}</text>
+              ${range.min < range.max
+                ? svg`<text class="y-label price" x=${WIDTH - PAD_RIGHT + 6} y=${priceY(range.min) + 4} text-anchor="start">${formatPricePerKwh(lang, range.min)}</text>`
+                : nothing}
+            `
+          : nothing}
         ${points.map((point, index) => {
-          const center = PAD_LEFT + slot * index + slot / 2;
+          const center = centerOf(index);
           const paired = point.invoice !== null && point.datadis !== null;
           return svg`
             ${point.invoice !== null
@@ -283,10 +398,14 @@ export class CurenergiaBarChart extends LitElement {
             <text class="x-label" x=${center} y=${HEIGHT - 8} text-anchor="middle">${point.label}</text>
           `;
         })}
+        ${shownKinds.map(priceLine)}
       </svg>
       <div class="legend">
         <span><i class="swatch invoice"></i>${invoiceLabel}</span>
         <span><i class="swatch datadis"></i>${datadisLabel}</span>
+        ${shownKinds.map(
+          (kind) => html`<span><i class="swatch line ${kind}"></i>${priceLabels[kind]}</span>`,
+        )}
         ${marks.has("estimated")
           ? html`<span><i class="swatch invoice estimated"></i>${t(hass, "pill_estimated")}</span>`
           : nothing}
